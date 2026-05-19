@@ -19,11 +19,6 @@ load_dotenv()
 app = Flask(__name__)
 CORS(app)
 
-# ══════════════════════════════════════
-# CACHE
-# Simple in-memory cache — stores results per location query
-# Cache duration: 24 hours (86400 seconds)
-# ══════════════════════════════════════
 
 _cache = {}
 CACHE_TTL = 86400  # 24 hours in seconds
@@ -177,9 +172,6 @@ def search():
     return jsonify(results), 200
 
 
-# ══════════════════════════════════════
-# HEALTH ROUTE
-# ══════════════════════════════════════
 
 @app.route('/health', methods=['GET'])
 def health():
