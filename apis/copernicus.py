@@ -9,7 +9,7 @@ OVERPASS_MIRRORS = [
 ]
 
 HEADERS = {
-    "User-Agent": "Boseman/1.0 (urban snake displacement search engine)",
+    "User-Agent": "Boseman/1.0 (https://github.com/ayomide20000005/Boseman)",
     "Accept": "application/json",
     "Content-Type": "application/x-www-form-urlencoded",
 }
