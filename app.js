@@ -137,7 +137,7 @@ function toggleSaveLocation() {
         });
         saveLocationBtn.classList.add('active');
         saveLocationBtn.querySelector('svg').style.fill = 'currentColor';
-        alert('Location saved! Access it from your account page.');
+        alert('Location saved locally.');
     }
     localStorage.setItem(SAVED_KEY, JSON.stringify(saved.slice(0, 20)));
 }
@@ -274,7 +274,10 @@ function fetchResults(query) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query, filters: [] })
     })
-    .then(r => r.json())
+    .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+    })
     .then(data => {
         currentData = data;
         renderResults(data);
@@ -283,6 +286,10 @@ function fetchResults(query) {
     })
     .catch(() => {
         resultSkeletons.style.display = 'none';
+        resultTitle.textContent = `Could not load results for ${query}`;
+        resultSubtitle.textContent = 'The server may be waking up or unreachable. Please try again in a few seconds.';
+        speciesCards.classList.remove('hidden');
+        speciesCards.innerHTML = '<p style="padding:24px;color:var(--text-muted);text-align:center;">Unable to reach the Boseman backend. Please retry.</p>';
     });
 }
 
@@ -411,7 +418,7 @@ function renderResults(data) {
     resultSubtitle.textContent = `${allResults.length} record${allResults.length !== 1 ? 's' : ''} found`;
 
     const slug = (risk.label || 'unknown').toLowerCase();
-    if (risk.score) {
+    if (risk.score !== undefined && risk.score !== null) {
         riskBadge.className = `risk-badge ${slug}`;
         riskBadge.classList.remove('hidden');
         riskBadgeNum.textContent = risk.score;

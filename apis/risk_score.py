@@ -11,10 +11,13 @@ RISK_BANDS = [
 
 
 def _get_band(score: float) -> dict:
-    for low, high, label, color in RISK_BANDS:
-        if low <= score <= high:
-            return {"label": label, "color": color}
-    return {"label": "Unknown", "color": "#888"}
+    if score <= 25:
+        return {"label": "Low", "color": "#00b874"}
+    if score <= 50:
+        return {"label": "Moderate", "color": "#f0a500"}
+    if score <= 75:
+        return {"label": "High", "color": "#f06000"}
+    return {"label": "Critical", "color": "#cc0000"}
 
 
 def _density_score(sightings: list, occurrences: list, location: dict) -> float:

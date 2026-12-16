@@ -2,53 +2,35 @@
 
 import requests
 
-BASE_URL = "https://overpass-api.de/api/interpreter"
+OVERPASS_MIRRORS = [
+    "https://overpass.openstreetmap.fr/api/interpreter",
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+]
 
 HEADERS = {
     "User-Agent": "Boseman/1.0 (urban snake displacement search engine)",
-    "Content-Type": "application/x-www-form-urlencoded"
+    "Accept": "application/json",
+    "Content-Type": "application/x-www-form-urlencoded",
 }
 
 
-def _get_bbox_size(bbox: dict) -> float:
-    """Calculate the area of the bounding box in degrees squared."""
-    lat_span = abs(bbox["max_lat"] - bbox["min_lat"])
-    lng_span = abs(bbox["max_lng"] - bbox["min_lng"])
-    return lat_span * lng_span
-
-
-def _adjust_bbox(bbox: dict) -> dict:
+def _sample_bbox(bbox: dict) -> dict:
     """
-    Make bbox dynamic based on city size.
-    Small cities get a wider box, large cities get a tighter one
-    to avoid Overpass timeout and get meaningful data.
+    Create a bounded ~16km x 16km sampling box centered on the location
+    so Overpass queries stay fast and consistent across small and large cities.
     """
-    size = _get_bbox_size(bbox)
+    center_lat = (bbox["min_lat"] + bbox["max_lat"]) / 2.0
+    center_lng = (bbox["min_lng"] + bbox["max_lng"]) / 2.0
 
-    if size < 0.01:
-        # Very small area — pad generously
-        pad = 0.05
-    elif size < 0.1:
-        # Small city — pad slightly
-        pad = 0.02
-    elif size > 5.0:
-        # Very large area — shrink to avoid timeout
-        center_lat = (bbox["min_lat"] + bbox["max_lat"]) / 2
-        center_lng = (bbox["min_lng"] + bbox["max_lng"]) / 2
-        return {
-            "min_lat": center_lat - 0.5,
-            "max_lat": center_lat + 0.5,
-            "min_lng": center_lng - 0.5,
-            "max_lng": center_lng + 0.5,
-        }
-    else:
-        pad = 0.0
+    half_lat = min(max(abs(bbox["max_lat"] - bbox["min_lat"]) / 2.0, 0.05), 0.08)
+    half_lng = min(max(abs(bbox["max_lng"] - bbox["min_lng"]) / 2.0, 0.05), 0.08)
 
     return {
-        "min_lat": bbox["min_lat"] - pad,
-        "max_lat": bbox["max_lat"] + pad,
-        "min_lng": bbox["min_lng"] - pad,
-        "max_lng": bbox["max_lng"] + pad,
+        "min_lat": center_lat - half_lat,
+        "max_lat": center_lat + half_lat,
+        "min_lng": center_lng - half_lng,
+        "max_lng": center_lng + half_lng,
     }
 
 
@@ -63,7 +45,7 @@ def get_copernicus_data(query: str, bbox: dict = None) -> dict | None:
                 "urban_percent": 0.0,
             }
 
-        adjusted = _adjust_bbox(bbox)
+        adjusted = _sample_bbox(bbox)
 
         min_lat = adjusted["min_lat"]
         min_lng = adjusted["min_lng"]
@@ -71,48 +53,61 @@ def get_copernicus_data(query: str, bbox: dict = None) -> dict | None:
         max_lng = adjusted["max_lng"]
 
         overpass_query = f"""
-        [out:json][timeout:25];
+        [out:json][timeout:15];
         (
           way["landuse"="residential"]({min_lat},{min_lng},{max_lat},{max_lng});
           way["landuse"="commercial"]({min_lat},{min_lng},{max_lat},{max_lng});
           way["landuse"="industrial"]({min_lat},{min_lng},{max_lat},{max_lng});
           way["landuse"="retail"]({min_lat},{min_lng},{max_lat},{max_lng});
           way["landuse"="construction"]({min_lat},{min_lng},{max_lat},{max_lng});
-          way["building"]({min_lat},{min_lng},{max_lat},{max_lng});
         );
         out count;
         """
 
-        response = requests.post(
-            BASE_URL,
-            headers=HEADERS,
-            data={"data": overpass_query},
-            timeout=30
-        )
-        response.raise_for_status()
-        data = response.json()
+        data = None
+        last_error = None
 
-        # Handle both ways Overpass can return count
+        for mirror in OVERPASS_MIRRORS:
+            try:
+                response = requests.post(
+                    mirror,
+                    headers=HEADERS,
+                    data={"data": overpass_query},
+                    timeout=15,
+                )
+                response.raise_for_status()
+                content_type = response.headers.get("Content-Type", "")
+                if "json" not in content_type and not response.text.lstrip().startswith("{"):
+                    last_error = f"Non-JSON response from {mirror}"
+                    continue
+                data = response.json()
+                break
+            except Exception as e:
+                last_error = str(e)
+                continue
+
+        if data is None:
+            raise Exception(f"All OSM Overpass mirrors failed ({last_error})")
+
         total_count = 0
-        elements    = data.get("elements", [])
+        elements = data.get("elements", [])
 
         for element in elements:
             if element.get("type") == "count":
-                tags        = element.get("tags", {})
+                tags = element.get("tags", {})
                 total_count = int(tags.get("total", 0))
                 break
 
-        # Fallback — if count element not found count elements directly
         if total_count == 0 and elements:
             total_count = len([e for e in elements if e.get("type") in ("way", "node", "relation")])
 
-        # Scale: 0 = 0%, 500+ = 100%
+        # Scale: 0 = 0%, 500+ urban landuse polygons = 100%
         urban_percent = round(min(total_count / 500 * 100, 100), 2)
 
         return {
             "source":        "OSM Overpass",
             "query":         query,
-            "description":   "OpenStreetMap urban land use and building density data",
+            "description":   "OpenStreetMap urban land use and density data",
             "features":      elements,
             "total_count":   total_count,
             "urban_percent": urban_percent,

@@ -24,13 +24,14 @@ _cache = {}
 CACHE_TTL = 86400  # 24 hours in seconds
 
 
-def _cache_key(query: str) -> str:
-    """Normalize query to use as cache key."""
-    return query.strip().lower()
+def _cache_key(query: str, filters: list = None) -> str:
+    """Normalize query and filters to use as cache key."""
+    f_key = ",".join(sorted(f.lower() for f in (filters or [])))
+    return f"{query.strip().lower()}|{f_key}"
 
 
-def _get_cached(query: str):
-    key = _cache_key(query)
+def _get_cached(query: str, filters: list = None):
+    key = _cache_key(query, filters)
     if key in _cache:
         entry = _cache[key]
         age   = time.time() - entry["timestamp"]
@@ -42,8 +43,8 @@ def _get_cached(query: str):
     return None
 
 
-def _set_cache(query: str, data: dict):
-    key          = _cache_key(query)
+def _set_cache(query: str, data: dict, filters: list = None):
+    key          = _cache_key(query, filters)
     _cache[key]  = {
         "timestamp": time.time(),
         "data":      data,
@@ -71,7 +72,7 @@ def search():
         return jsonify({'error': 'Query cannot be empty'}), 400
 
     # ── Check cache first ──
-    cached = _get_cached(query)
+    cached = _get_cached(query, filters)
     if cached:
         return jsonify({**cached, 'cached': True}), 200
 
@@ -166,8 +167,9 @@ def search():
     except Exception as e:
         results['errors'].append({'source': 'RiskScore', 'error': str(e)})
 
-    # ── Store in cache ──
-    _set_cache(query, results)
+    # ── Store in cache only if no source errors occurred ──
+    if not results['errors']:
+        _set_cache(query, results, filters)
 
     return jsonify(results), 200
 

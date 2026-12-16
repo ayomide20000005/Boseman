@@ -22,6 +22,19 @@ LIZARD_TERMS = [
     "glass lizard", "slowworm", "lacerta", "varanus", "gekko"
 ]
 
+# Known snake families (Serpentes) to exclude lizards/skinks/geckos returned under Squamata
+SNAKE_FAMILIES = {
+    "acrochordidae", "aniliidae", "anomochilidae", "anomalepididae",
+    "atractaspididae", "boidae", "bolyeriidae", "colubridae", "cylindrophiidae",
+    "elapidae", "gerrhopilidae", "homalopsidae", "lamprophiidae",
+    "leptotyphlopidae", "loxocemidae", "pareidae", "prosymnidae",
+    "psammophiidae", "pseudaspididae", "pseudoxyrhophiidae", "pythonidae",
+    "tropidophiidae", "typhlopidae", "uropeltidae", "viperidae",
+    "xenodermidae", "xenopeltidae", "xenophidiidae", "dipsadidae",
+    "natricidae", "calamariidae", "sibynophiidae", "cyclocoridae",
+    "micrelapidae", "xenotyphlopidae"
+}
+
 
 def _is_snake(name: str) -> bool:
     name_lower = name.lower()
@@ -107,11 +120,15 @@ def _fetch_occurrences(q: str, bbox: dict | None = None) -> list:
         if lat is None or lng is None:
             continue
 
+        family = (occ.get("family") or "").lower()
+        if family and family not in SNAKE_FAMILIES:
+            continue
+
         species_name = occ.get("species") or occ.get("scientificName", "Unknown species")
         common_name  = occ.get("vernacularName", species_name)
 
         # Filter out lizards
-        if not _is_snake(species_name) and not _is_snake(common_name):
+        if not _is_snake(species_name) or not _is_snake(common_name):
             continue
 
         country     = occ.get("country", "")

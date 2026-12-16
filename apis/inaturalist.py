@@ -11,9 +11,11 @@ INATURALIST_API_KEY = os.getenv("INATURALIST_API_KEY")
 BASE_URL = "https://api.inaturalist.org/v1"
 
 HEADERS = {
-    "Authorization": f"Bearer {INATURALIST_API_KEY}",
+    "User-Agent": "Boseman/1.0 (urban snake displacement search engine)",
     "Content-Type": "application/json"
 }
+if INATURALIST_API_KEY:
+    HEADERS["Authorization"] = f"Bearer {INATURALIST_API_KEY}"
 
 SNAKE_TERMS = [
     "snake", "cobra", "mamba", "python", "viper", "boa",
@@ -141,7 +143,7 @@ def _fetch_observations(place_guess: str | None, taxon_id: int, bbox: dict | Non
         common_name  = taxon.get("preferred_common_name", species_name)
 
         # Filter out lizards
-        if not _is_snake(species_name) and not _is_snake(common_name):
+        if not _is_snake(species_name) or not _is_snake(common_name):
             continue
 
         place    = obs.get("place_guess", "Unknown location")
